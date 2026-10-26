@@ -365,12 +365,14 @@ function flushReading(keepalive=false){
   const jobs=[...readingQueue.pending.entries()].filter(([,job])=>!job.sending);if(!jobs.length)return readingQueue.chain;
   const send=([key,job])=>{
     job.sending=true;
-    return fetch(job.path,{method:'PUT',headers:{'Content-Type':'application/json'},body:job.body,keepalive}).then(response=>{
-      if(!response.ok)throw new Error(String(response.status));
+    return fetch(job.path,{method:'PUT',headers:{'Content-Type':'application/json'},body:job.body,keepalive}).then(async response=>{
+      if(!response.ok){let data={};try{data=await response.json();}catch{}throw new Error(data.error?.message||`HTTP ${response.status}`);}
       if(readingQueue.pending.get(key)===job)readingQueue.pending.delete(key);readingQueue.warned=false;
-    }).catch(()=>{
+    }).catch(e=>{
       job.sending=false;
-      if(!readingQueue.warned){readingQueue.warned=true;toast('阅读进度未保存到服务器，稍后自动重试',{tone:'error'});}
+      // Name the server's reason so a rejected write is diagnosable on the device that hit it.
+      const reason=e.name==='TypeError'?'网络连接失败':e.message;
+      if(!readingQueue.warned){readingQueue.warned=true;toast(`阅读进度未保存到服务器（${reason}），稍后自动重试`,{tone:'error'});}
       clearTimeout(readingQueue.timer);readingQueue.timer=setTimeout(flushReading,5000);
     });
   };
