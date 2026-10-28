@@ -348,7 +348,7 @@ async function fetchComicReading(item){
   catch{return {comic:state.readingIndex?.get(readingKey(item))||null,chapters:{}};}
 }
 // Writes are coalesced per chapter and sent in order, so a slow request never overwrites a newer position.
-const readingQueue={pending:new Map(),timer:0,warned:false,chain:Promise.resolve()};
+const readingQueue={pending:new Map(),timer:0,warned:false,failingSince:0,chain:Promise.resolve()};
 function recordReading(r){
   const b=r.book,now=Date.now(),cover=String(b.cover||'');
   const body={title:String(b.title||'').slice(0,500),cover:cover.length<=2048?cover:'',author:comicAuthors(b).join(' / ').slice(0,500),
@@ -367,12 +367,13 @@ function flushReading(keepalive=false){
     job.sending=true;
     return fetch(job.path,{method:'PUT',headers:{'Content-Type':'application/json'},body:job.body,keepalive}).then(async response=>{
       if(!response.ok){let data={};try{data=await response.json();}catch{}throw new Error(data.error?.message||`HTTP ${response.status}`);}
-      if(readingQueue.pending.get(key)===job)readingQueue.pending.delete(key);readingQueue.warned=false;
+      if(readingQueue.pending.get(key)===job)readingQueue.pending.delete(key);readingQueue.warned=false;readingQueue.failingSince=0;
     }).catch(e=>{
       job.sending=false;
-      // Name the server's reason so a rejected write is diagnosable on the device that hit it.
-      const reason=e.name==='TypeError'?'网络连接失败':e.message;
-      if(!readingQueue.warned){readingQueue.warned=true;toast(`阅读进度未保存到服务器（${reason}），稍后自动重试`,{tone:'error'});}
+      // Phones drop requests while locked, backgrounded or rejoining Wi-Fi, so connection errors retry silently
+      // and only warn once the page is visible and still unreachable; a server rejection names its reason at once.
+      const network=e.name==='TypeError',now=Date.now();readingQueue.failingSince||=now;
+      if(!readingQueue.warned&&(!network||!document.hidden&&now-readingQueue.failingSince>=15000)){readingQueue.warned=true;toast(`阅读进度未保存到服务器（${network?'网络连接失败':e.message}），稍后自动重试`,{tone:'error'});}
       clearTimeout(readingQueue.timer);readingQueue.timer=setTimeout(flushReading,5000);
     });
   };
@@ -1424,7 +1425,8 @@ window.addEventListener('keydown',event=>{
 });
 window.addEventListener('pagehide',()=>{saveProgress();flushReading(true);});
 // Mobile browsers may never fire pagehide; flush on hide and pick up other devices' progress on return.
-document.addEventListener('visibilitychange',()=>{if(document.hidden){saveProgress();flushReading(true);}else refreshReading();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){saveProgress();flushReading(true);}else{readingQueue.failingSince=0;flushReading();refreshReading();}});
+window.addEventListener('online',()=>flushReading());
 window.addEventListener('focus',refreshReading);
 // Page-level scrollbar + floating back-to-top button.
 window.addEventListener('scroll',()=>{

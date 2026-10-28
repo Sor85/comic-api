@@ -72,3 +72,34 @@ test('进入章节时按服务器最新进度续读，而不是详情页打开�
   assert.equal(h.context.state.reader.index,3);
   assert.equal(book.reading.chapters['1'].page,3);
 });
+
+function queueHarness(fetch){
+  const toasts=[],timers=[],clock={now:0},document={hidden:false};
+  const context=vm.createContext({state:{},enc:encodeURIComponent,comicAuthors:()=>[],upsertReading(){},document,fetch,
+    toast:message=>toasts.push(message),setTimeout:fn=>timers.push(fn),clearTimeout(){},Date:{now:()=>clock.now}});
+  vm.runInContext(app.slice(app.indexOf('const readingKey='),app.indexOf('function chapterProgress(')),context);
+  vm.runInContext(app.slice(app.indexOf('// Writes are coalesced'),app.indexOf('// One-time import')),context);
+  const book={source:'jm',id:'7',title:'T'};
+  const record=()=>context.recordReading({book,chapterId:'1',chapterName:'一',index:1,images:['a','b']});
+  return {context,toasts,clock,document,record,queue:vm.runInContext('readingQueue',context)};
+}
+
+test('连接失败先静默重试，页面可见且持续 15 秒仍失败才提示',async()=>{
+  const h=queueHarness(async()=>{throw new TypeError('Load failed');});
+  h.record();h.document.hidden=true;await h.context.flushReading(true);
+  h.clock.now=60000;h.document.hidden=false;await h.context.flushReading();
+  assert.deepEqual(h.toasts,[],'后台期间的失败不计入可见时长');
+  h.queue.failingSince=0;await h.context.flushReading();
+  h.clock.now+=10000;await h.context.flushReading();assert.deepEqual(h.toasts,[]);
+  h.clock.now+=5000;await h.context.flushReading();
+  assert.equal(h.toasts.length,1);assert.match(h.toasts[0],/网络连接失败/);
+});
+
+test('服务器拒绝写入时立即提示具体原因，成功后清除失败状态',async()=>{
+  let ok=false;
+  const h=queueHarness(async()=>ok?{ok:true}:{ok:false,status:422,json:async()=>({error:{message:'请求参数无效'}})});
+  h.record();await h.context.flushReading();
+  assert.equal(h.toasts.length,1);assert.match(h.toasts[0],/请求参数无效/);
+  ok=true;await h.context.flushReading();
+  assert.equal(h.queue.pending.size,0);assert.equal(h.queue.failingSince,0);
+});
