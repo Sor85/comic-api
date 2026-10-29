@@ -572,8 +572,17 @@ class JmClient(BaseClient):
         data = res.get("data", res) if isinstance(res, dict) else res
         if not isinstance(data, dict):
             return []
-        content_list = data.get("items", []) or data.get("content", [])
-        return self._parse_jm_comics(content_list)
+        return self._search_page(data, page)
+
+    def _search_page(self, data, page):
+        # /search pages hold 80 items and any page past the end repeats the last one, so use total to stop.
+        try:
+            total = int(data.get("total"))
+        except (TypeError, ValueError):
+            total = None
+        if total is not None and (page - 1) * 80 >= total:
+            return []
+        return self._parse_jm_comics(data.get("items", []) or data.get("content", []))
 
     def search_tag(self, tag: str, page: int = 1) -> List[Dict[str, Any]]:
         # JM's tag-only search uses main_tag=3, not the keyword/album-ID shortcut.
@@ -583,7 +592,7 @@ class JmClient(BaseClient):
         data = res.get("data", res) if isinstance(res, dict) else res
         if not isinstance(data, dict):
             raise ComicApiError("禁漫标签搜索响应格式无效", 502, "invalid_response", "jm")
-        return self._parse_jm_comics(data.get("items", []) or data.get("content", []))
+        return self._search_page(data, page)
 
     def search_author(self, author: str, page: int = 1) -> List[Dict[str, Any]]:
         res = self.jm_request("/search", method="GET", params={
@@ -592,7 +601,7 @@ class JmClient(BaseClient):
         data = res.get("data", res) if isinstance(res, dict) else res
         if not isinstance(data, dict):
             raise ComicApiError("禁漫作者搜索响应格式无效", 502, "invalid_response", "jm")
-        return self._parse_jm_comics(data.get("items", []) or data.get("content", []))
+        return self._search_page(data, page)
 
     def get_comic_detail(self, comic_id: str) -> Dict[str, Any]:
         """获取漫画详情"""

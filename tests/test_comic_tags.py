@@ -65,6 +65,18 @@ def test_jm_author_search_uses_author_scope_and_never_id_shortcut(author):
     assert len(calls) == 2
 
 
+@pytest.mark.parametrize('method', ['search', 'search_tag', 'search_author'])
+def test_jm_search_stops_at_total_instead_of_repeating_last_page(method):
+    # Upstream answers every page past the end with the last page again.
+    client, _ = jm_client({'data': {'total': 162, 'content': [{'id': '1', 'name': '标题'}]}})
+    search = getattr(client, method)
+    assert [len(search('+巨乳 +眼鏡', page)) for page in (1, 2, 3, 4)] == [1, 1, 1, 0]
+    client, _ = jm_client({'data': {'total': 0, 'content': []}})
+    assert getattr(client, method)('不存在', 2) == []
+    client, _ = jm_client({'data': {'content': [{'id': '1', 'name': '标题'}]}})
+    assert len(getattr(client, method)('无总数', 9)) == 1
+
+
 def test_jm_author_search_rejects_invalid_response():
     client, _ = jm_client({'data': []})
     with pytest.raises(ComicApiError) as error:
