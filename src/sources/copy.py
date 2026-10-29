@@ -83,7 +83,9 @@ class CopyPlugin(SourcePlugin):
     categories = [{"value": v, "label": n} for v, n in
                   [("", "全部"), ("maoxian", "冒险"), ("qihuan", "奇幻"), ("aiqing", "爱情"),
                    ("kehuan", "科幻"), ("shenghuo", "生活"), ("rexue", "热血"), ("xuanyi", "悬疑")]]
-    sorts = [{"value": "-datetime_updated", "label": "最新更新"}, {"value": "-popular", "label": "热度最高"}]
+    sorts = [{"value": v, "label": n} for v, n in
+             [("-datetime_updated", "最新更新"), ("-popular", "热度最高"),
+              ("datetime_updated", "最早更新"), ("popular", "热度最低")]]
     tag_sorts = sorts
     leaderboard_modes = [{"value": v, "label": n} for v, n in
                          [("day", "日榜"), ("week", "周榜"), ("month", "月榜"), ("total", "总榜")]]

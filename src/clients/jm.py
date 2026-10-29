@@ -537,7 +537,17 @@ class JmClient(BaseClient):
             return {"success": True, "comic_id": comic_id, "favorited": wanted,
                     "already_favorited": current}
 
-    def search(self, keyword: str, page: int = 1) -> List[Dict[str, Any]]:
+    @staticmethod
+    def _search_params(query, page, sort="", scope=""):
+        params = {"search_query": query, "page": str(page)}
+        if scope:
+            params["main_tag"] = scope
+        if sort:
+            # Category lists call the newest order "new"; /search calls it "mr".
+            params["o"] = "mr" if sort == "new" else sort
+        return params
+
+    def search(self, keyword: str, page: int = 1, sort: str = "") -> List[Dict[str, Any]]:
         """搜索漫画：GET /search；第 1 页输入纯数字或 jm 前缀 ID 时直接取详情"""
         keyword_clean = keyword.strip()
         keyword_lower = keyword_clean.lower()
@@ -564,18 +574,16 @@ class JmClient(BaseClient):
                 except Exception:
                     pass  # 失败了则继续正常的网络检索
 
-        res = self.jm_request("/search", method="GET", params={
-            "search_query": keyword,
-            "page": str(page)
-        })
+        res = self.jm_request("/search", method="GET", params=self._search_params(keyword, page, sort))
 
         data = res.get("data", res) if isinstance(res, dict) else res
         if not isinstance(data, dict):
             return []
-        return self._search_page(data, page)
+        return self._list_page(data, page)
 
-    def _search_page(self, data, page):
-        # /search pages hold 80 items and any page past the end repeats the last one, so use total to stop.
+    def _list_page(self, data, page):
+        # /search and /categories/filter pages hold 80 items and any page past the end repeats the last one,
+        # so use total to stop.
         try:
             total = int(data.get("total"))
         except (TypeError, ValueError):
@@ -584,24 +592,20 @@ class JmClient(BaseClient):
             return []
         return self._parse_jm_comics(data.get("items", []) or data.get("content", []))
 
-    def search_tag(self, tag: str, page: int = 1) -> List[Dict[str, Any]]:
+    def search_tag(self, tag: str, page: int = 1, sort: str = "") -> List[Dict[str, Any]]:
         # JM's tag-only search uses main_tag=3, not the keyword/album-ID shortcut.
-        res = self.jm_request("/search", method="GET", params={
-            "search_query": tag, "main_tag": "3", "page": str(page)
-        })
+        res = self.jm_request("/search", method="GET", params=self._search_params(tag, page, sort, "3"))
         data = res.get("data", res) if isinstance(res, dict) else res
         if not isinstance(data, dict):
             raise ComicApiError("禁漫标签搜索响应格式无效", 502, "invalid_response", "jm")
-        return self._search_page(data, page)
+        return self._list_page(data, page)
 
-    def search_author(self, author: str, page: int = 1) -> List[Dict[str, Any]]:
-        res = self.jm_request("/search", method="GET", params={
-            "search_query": author, "main_tag": "2", "page": str(page)
-        })
+    def search_author(self, author: str, page: int = 1, sort: str = "") -> List[Dict[str, Any]]:
+        res = self.jm_request("/search", method="GET", params=self._search_params(author, page, sort, "2"))
         data = res.get("data", res) if isinstance(res, dict) else res
         if not isinstance(data, dict):
             raise ComicApiError("禁漫作者搜索响应格式无效", 502, "invalid_response", "jm")
-        return self._search_page(data, page)
+        return self._list_page(data, page)
 
     def get_comic_detail(self, comic_id: str) -> Dict[str, Any]:
         """获取漫画详情"""
@@ -747,35 +751,30 @@ class JmClient(BaseClient):
         """获取排行榜 (week/month/total)；上游 mv_t 日榜已长期返回空，默认周榜。"""
         # order 映射：mv_w(周), mv_m(月), mv(总)；保留 mv_t 映射以便兼容历史调用
         order = {"day": "mv_t", "week": "mv_w", "month": "mv_m", "total": "mv"}.get(mode, "mv_w")
-        res = self.jm_request("/categories/filter", method="GET", params={
-            "page": str(page - 1),
-            "c": "",
-            "o": order
-        })
+        # /categories/filter pages are 1-based; page 0 is answered with page 1.
+        res = self.jm_request("/categories/filter", method="GET", params={"page": str(page), "c": "", "o": order})
         if not isinstance(res, dict):
             return []
-        return self._parse_jm_comics(res.get("content", []))
+        return self._list_page(res, page)
 
     def get_category_comics(self, category_name: str, page: int = 1, sort: str = "new") -> List[Dict[str, Any]]:
         """
         分类过滤 (同人/单本/短篇/韩漫 等)
-        sort: new=最新, mv=最多观看, tf=最多收藏(喜欢), mp=最多指名
+        sort: new=最新, mv=最多观看, mv_m/mv_w=本月/本周最多观看, tf=最多收藏(喜欢), mp=最多指名
         """
         order_map = {
             "new": "new",   # 最新上架
             "dd": "new",    # bika 别名兼容
             "mv": "mv",     # 最多观看
+            "mv_m": "mv_m", # 本月最多观看
+            "mv_w": "mv_w", # 本周最多观看
             "vd": "mv",     # bika 别名兼容
             "tf": "tf",     # 最多收藏/喜欢
             "ld": "tf",     # bika 别名兼容
             "mp": "mp",     # 最多指名
         }
         order = order_map.get(sort, "new")
-        res = self.jm_request("/categories/filter", method="GET", params={
-            "page": str(page - 1),
-            "c": category_name,
-            "o": order
-        })
+        res = self.jm_request("/categories/filter", method="GET", params={"page": str(page), "c": category_name, "o": order})
         if not isinstance(res, dict):
             return []
-        return self._parse_jm_comics(res.get("content", []))
+        return self._list_page(res, page)

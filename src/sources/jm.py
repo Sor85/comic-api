@@ -10,8 +10,13 @@ class JmPlugin(SourcePlugin):
                     {"name": "password", "label": "密码", "type": "password"}]
     categories = [{"value": v, "label": n} for v, n in
                   [("doujin", "同人"), ("single", "单本"), ("short", "短篇"), ("another", "其他")]]
+    # Upstream "o" orders shared by search and category lists. Only views take a _w/_m window
+    # (other orders ignore it), and the daily mv_t returns nothing or near-empty lists.
     sorts = [{"value": v, "label": n} for v, n in
-             [("new", "最新上架"), ("mv", "最多观看"), ("tf", "最多收藏"), ("mp", "最多指名")]]
+             [("new", "最新上架"), ("mv", "最多观看"), ("mv_m", "本月最多观看"), ("mv_w", "本周最多观看"),
+              ("tf", "最多收藏"), ("mp", "最多指名")]]
+    search_sorts = sorts
+    tag_sorts = sorts
     # 上游 mv_t（日榜）长期返回空数据，不展示该选项；默认落在周榜。
     leaderboard_modes = [{"value": v, "label": n} for v, n in
                          [("week", "周榜"), ("month", "月榜"), ("total", "总榜")]]
@@ -33,11 +38,17 @@ class JmPlugin(SourcePlugin):
             self.store.save_account(self.id, {})
             self.client._account = self.client._password = ""
 
-    def search_tag(self, keyword, page=1, tag_value="", tags=(), exclude_tags=()):
+    def search(self, keyword, page=1, sort=""):
+        return self.client.search(keyword, page, sort)
+
+    def search_tag(self, keyword, page=1, sort="", tag_value="", tags=(), exclude_tags=()):
         if tags:
             # JM's search syntax: "+tag" must match and "-tag" excludes; bare words are not required.
-            return self.client.search_tag(" ".join([f"+{tag}" for tag in tags] + [f"-{tag}" for tag in exclude_tags]), page)
-        return self.client.search_tag(tag_value or keyword, page)
+            return self.client.search_tag(" ".join([f"+{tag}" for tag in tags] + [f"-{tag}" for tag in exclude_tags]), page, sort)
+        return self.client.search_tag(tag_value or keyword, page, sort)
+
+    def search_author(self, keyword, page=1, sort=""):
+        return self.client.search_author(keyword, page, sort)
 
     def favorites(self, page=1, folder_id="0", order="mr"):
         return self.client.favorites(page, folder_id, order)

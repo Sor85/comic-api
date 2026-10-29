@@ -77,6 +77,41 @@ def test_jm_search_stops_at_total_instead_of_repeating_last_page(method):
     assert len(getattr(client, method)('无总数', 9)) == 1
 
 
+def test_jm_search_sends_order_only_when_sorted():
+    client, calls = jm_client({'data': {'content': []}})
+    client.search('NTR', 2)
+    client.search('NTR', 2, 'new')
+    client.search_tag('巨乳', 1, 'mv_w')
+    client.search_author('作者', 3, 'tf')
+    assert [call[1]['params'] for call in calls] == [
+        {'search_query': 'NTR', 'page': '2'},
+        {'search_query': 'NTR', 'page': '2', 'o': 'mr'},
+        {'search_query': '巨乳', 'page': '1', 'main_tag': '3', 'o': 'mv_w'},
+        {'search_query': '作者', 'page': '3', 'main_tag': '2', 'o': 'tf'}]
+
+
+def test_jm_plugin_forwards_sort_for_every_search_mode():
+    client, calls = jm_client({'data': {'content': []}})
+    plugin = JmPlugin.__new__(JmPlugin)
+    plugin.client = client
+    plugin.search('NTR', 1, sort='mv')
+    plugin.search_tag('ignored', 1, sort='mp', tags=['巨乳', '眼鏡'], exclude_tags=['中文'])
+    plugin.search_author('作者', 1, sort='mv_m')
+    assert [call[1]['params'].get('o') for call in calls] == ['mv', 'mp', 'mv_m']
+    assert {item['value'] for item in JmPlugin.search_sorts} == {'new', 'mv', 'mv_m', 'mv_w', 'tf', 'mp'}
+    assert JmPlugin.tag_sorts == JmPlugin.search_sorts == JmPlugin.sorts
+
+
+@pytest.mark.parametrize('call', [lambda c, page: c.get_category_comics('doujin', page, 'mv_w'),
+                                  lambda c, page: c.get_leaderboard('week', page)])
+def test_jm_category_lists_use_one_based_pages_and_stop_at_total(call):
+    # /categories/filter answers page 0 with page 1, so a 0-based page 2 repeated page 1.
+    client, calls = jm_client({'total': 146, 'content': [{'id': '1', 'name': '标题'}]})
+    assert [len(call(client, page)) for page in (1, 2, 3)] == [1, 1, 0]
+    assert [call[1]['params']['page'] for call in calls] == ['1', '2', '3']
+    assert calls[0][1]['params']['o'] == 'mv_w'
+
+
 def test_jm_author_search_rejects_invalid_response():
     client, _ = jm_client({'data': []})
     with pytest.raises(ComicApiError) as error:
