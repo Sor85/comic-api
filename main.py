@@ -162,7 +162,7 @@ def create_app(store=None, sources=None):
                 await favorite.stop()
             await downloads.stop()
 
-    app = FastAPI(title="Comic · 图源与书库", version="2.0.6", lifespan=lifespan)
+    app = FastAPI(title="Comic · 图源与书库", version="2.0.7", lifespan=lifespan)
     app.add_middleware(SiteAuthMiddleware, auth=auth)
     app.state.auth = auth
     app.state.store, app.state.service, app.state.downloads = store, service, downloads
