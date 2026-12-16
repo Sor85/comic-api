@@ -123,6 +123,14 @@ function showSettingsPane(name){
     const on=tab.dataset.settingsPane===name;tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;
     $(tab.getAttribute('aria-controls')).hidden=!on;
   });
+  if(name==='about')loadAbout();
+}
+// The version comes from the running server, so the pane always matches the deployed build.
+async function loadAbout(){
+  if(loadAbout.version)return;
+  const label=$('about-version');
+  try{const data=await api('/api/about',{cache:'no-store'});loadAbout.version=String(data.version||'');label.textContent=`版本 ${loadAbout.version}`;}
+  catch{label.textContent='版本号获取失败';}
 }
 function initSiteSettings(){
   const tabs=[...document.querySelectorAll('[data-settings-pane]')];

@@ -226,3 +226,14 @@ def test_image_proxy_lets_browser_reuse_covers_without_site_auth(setup):
         image = client.get("/api/image/proxy?source=demo&url=https://images.invalid/1.png")
         assert image.status_code == 200
         assert image.headers["cache-control"] == "private, max-age=604800"
+
+
+def test_about_reports_running_version(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    from fastapi.testclient import TestClient
+    from main import create_app
+    from src.storage import Store
+
+    app = create_app(Store(tmp_path / "store"), {})
+    with TestClient(app) as client:
+        assert client.get("/api/about").json() == {"name": "Comic API", "version": app.version}

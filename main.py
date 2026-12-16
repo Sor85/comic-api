@@ -197,6 +197,10 @@ def create_app(store=None, sources=None):
     async def save_auth_settings(values: AuthUpdate):
         return JSONResponse(await auth.save(values), headers={"Cache-Control": "no-store"})
 
+    @app.get("/api/about")
+    async def about():
+        return {"name": "Comic API", "version": app.version}
+
     @app.get("/api/sources")
     async def sources_list():
         return JSONResponse({"sources": [service.manifest(source) for source in service.sources]},

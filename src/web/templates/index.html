@@ -191,6 +191,7 @@
       <button id="settings-tab-auth" data-settings-pane="auth" role="tab" aria-selected="true" aria-controls="settings-pane-auth" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>站点鉴权</span></button>
       <button id="settings-tab-sources" data-settings-pane="sources" role="tab" aria-selected="false" aria-controls="settings-pane-sources" tabindex="-1" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><span>图源管理</span></button>
       <button id="settings-tab-browse" data-settings-pane="browse" role="tab" aria-selected="false" aria-controls="settings-pane-browse" tabindex="-1" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l2 2"/><path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"/></svg><span>浏览偏好</span></button>
+      <button id="settings-tab-about" data-settings-pane="about" role="tab" aria-selected="false" aria-controls="settings-pane-about" tabindex="-1" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 9h.01"/><path d="M11 12h1v4h1"/></svg><span>关于</span></button>
     </div>
     <div class="site-settings-body modal-body" data-scroll-area>
       <section id="settings-pane-auth" class="settings-pane" role="tabpanel" aria-labelledby="site-auth-title">
@@ -261,6 +262,37 @@
           <div class="group-row">
             <div class="row-text"><strong>浏览记录</strong><span>搜索与发现结果中停留过的卡片记为已浏览，下次出现时封面变暗并带有标记，结果页可隐藏已浏览的漫画；记录保存在服务器，各设备共享</span><span id="browsed-count"></span></div>
             <button id="browsed-clear" class="link-btn danger-link" type="button">清除</button>
+          </div>
+        </div>
+      </section>
+      <section id="settings-pane-about" class="settings-pane" role="tabpanel" aria-labelledby="settings-about-title" hidden>
+        <div class="group about-hero">
+          <img src="/static/logo.png?v=30" alt="" width="64" height="64">
+          <h3 id="settings-about-title">Comic API</h3>
+          <p id="about-version" class="about-version">版本 —</p>
+          <p class="about-desc">多图源漫画 WebUI，内置禁漫、哔咔、拷贝漫画、nhentai，提供聚合搜索、在线阅读、本地书库与图片同步</p>
+        </div>
+        <div class="group">
+          <a class="group-row about-link" href="https://github.com/Sor85/comic-api" target="_blank" rel="noopener noreferrer">
+            <div class="row-text"><strong>项目主页</strong><span>github.com/Sor85/comic-api</span></div>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6"/><path d="M11 13l9 -9"/><path d="M15 4h5v5"/></svg>
+          </a>
+          <a class="group-row about-link" href="https://github.com/Sor85/comic-api/releases" target="_blank" rel="noopener noreferrer">
+            <div class="row-text"><strong>版本记录</strong><span>各版本的标签与发布说明</span></div>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6"/><path d="M11 13l9 -9"/><path d="M15 4h5v5"/></svg>
+          </a>
+          <a class="group-row about-link" href="https://github.com/Sor85/comic-api/issues" target="_blank" rel="noopener noreferrer">
+            <div class="row-text"><strong>问题反馈</strong><span>在 GitHub Issues 提交问题与建议</span></div>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6"/><path d="M11 13l9 -9"/><path d="M15 4h5v5"/></svg>
+          </a>
+        </div>
+        <div class="group">
+          <a class="group-row about-link" href="https://github.com/lumia1998/comic-api" target="_blank" rel="noopener noreferrer">
+            <div class="row-text"><strong>原项目</strong><span>本项目 fork 自 lumia1998/comic-api，基于提交 7410fa6 继续开发</span></div>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6"/><path d="M11 13l9 -9"/><path d="M15 4h5v5"/></svg>
+          </a>
+          <div class="group-row">
+            <div class="row-text"><strong>开源协议</strong><span>MIT License</span></div>
           </div>
         </div>
       </section>

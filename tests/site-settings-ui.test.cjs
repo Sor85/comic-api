@@ -330,3 +330,25 @@ test('搜索后切换到其他页面再返回发现页，返回按钮回到首�
   h.context.goHome();
   assert.ok(!h.routeCalls.includes('back'));assert.equal(h.state.view,'home');assert.equal(h.history.url,'/');
 });
+
+test('关于分页从服务器读取版本号且只请求一次，外部链接在新标签页打开',async()=>{
+  assert.match(html,/data-settings-pane="about"[^>]*aria-controls="settings-pane-about"/);
+  const pane=html.slice(html.indexOf('<section id="settings-pane-about"'),html.indexOf('</section>',html.indexOf('<section id="settings-pane-about"')));
+  assert.match(pane,/role="tabpanel"[^>]*hidden>/);
+  const links=pane.match(/<a [^>]*>/g)||[];
+  assert.ok(links.length>=4);
+  for(const link of links)assert.match(link,/target="_blank" rel="noopener noreferrer"/);
+  assert.match(pane,/MIT License/);
+  const h=harness(),paths=[];
+  h.context.api=async path=>{paths.push(path);return {name:'Comic API',version:'9.8.7'};};
+  h.context.showSettingsPane('about');await flush();
+  assert.equal(h.root('about-version').textContent,'版本 9.8.7');
+  h.context.showSettingsPane('browse');h.context.showSettingsPane('about');await flush();
+  assert.deepEqual(paths,['/api/about']);
+});
+
+test('关于分页的版本号获取失败时显示失败提示',async()=>{
+  const h=harness();h.context.api=async()=>{throw new Error('offline');};
+  h.context.showSettingsPane('about');await flush();
+  assert.equal(h.root('about-version').textContent,'版本号获取失败');
+});
