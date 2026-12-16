@@ -3,7 +3,7 @@
 const siteSettings = {auth:null, request:0, sourcesRequest:0, session:0, open:false, loading:false, saving:false, stale:false, refreshAfterSave:false};
 
 function validSiteAuth(data){
-  return data&&typeof data.enabled==='boolean'&&typeof data.username==='string'
+  return data&&typeof data.enabled==='boolean'
     &&typeof data.password_configured==='boolean'&&typeof data.revision==='string'&&data.revision.length>0;
 }
 function siteAuthMessage(text,tone=''){
@@ -14,6 +14,7 @@ function syncSiteAuthControls(){
   $('site-auth-fields').disabled=busy||!auth;
   $('site-auth-save').disabled=busy||!auth||siteSettings.stale;
   $('site-auth-reload').disabled=busy;
+  $('site-auth-logout').hidden=auth?.enabled!==true;$('site-auth-logout').disabled=busy;
   const toggle=$('site-auth-toggle');toggle.disabled=busy||!auth||siteSettings.stale;
   toggle.setAttribute('aria-checked',String(auth?.enabled===true));
   toggle.classList.toggle('on',auth?.enabled===true);
@@ -27,17 +28,15 @@ function syncSiteAuthControls(){
 }
 function applySiteAuth(data){
   siteSettings.auth=data;siteSettings.stale=false;
-  $('site-auth-username').value=data.username;
   $('site-auth-password').value='';$('site-auth-confirm').value='';
   $('site-auth-password').placeholder=data.password_configured?'留空保留现有密码':'尚未设置密码';
-  $('site-auth-password-note').textContent=data.password_configured?'密码已配置，不回显原密码。留空时保留现有密码。':'密码尚未配置，开启鉴权前需要设置用户名和密码。';
+  $('site-auth-password-note').textContent=data.password_configured?'密码已配置，不回显原密码。留空时保留现有密码。':'密码尚未配置，开启鉴权前需要设置密码。';
   $('site-auth-storage').textContent=data.storage==='database'?'当前使用服务器保存的配置，重启后保留，优先于环境变量。':'当前使用部署默认配置；保存后由服务器配置接管。';
   $('site-auth-password-tip').classList.toggle('warn',!data.password_configured);
   syncSiteAuthControls();
 }
 function siteAuthDirty(){
-  return !!siteSettings.auth&&($('site-auth-username').value!==siteSettings.auth.username
-    ||!!$('site-auth-password').value||!!$('site-auth-confirm').value);
+  return !!siteSettings.auth&&(!!$('site-auth-password').value||!!$('site-auth-confirm').value);
 }
 async function loadSiteAuth(){
   if(siteSettings.saving){siteSettings.refreshAfterSave=true;syncSiteAuthControls();siteAuthMessage('正在等待保存完成…');return;}
@@ -59,22 +58,21 @@ async function loadSiteAuth(){
 async function saveSiteAuth(enabled){
   const auth=siteSettings.auth,session=siteSettings.session;
   if(!auth||siteSettings.loading||siteSettings.saving||siteSettings.stale)return;
-  const username=$('site-auth-username').value,password=$('site-auth-password').value;
+  const password=$('site-auth-password').value;
   if(password!==$('site-auth-confirm').value){siteAuthMessage('两次输入的新密码不一致。','error');return;}
-  if(enabled&&(!username.trim()||(!password&&!auth.password_configured))){siteAuthMessage('启用鉴权需要用户名和密码。','error');return;}
+  if(enabled&&!password&&!auth.password_configured){siteAuthMessage('启用鉴权需要设置密码。','error');return;}
   siteSettings.saving=true;syncSiteAuthControls();
   try{
-    if(auth.enabled&&!enabled&&!await ask({title:'关闭站点鉴权',message:'关闭后，所有能连接本站的访问者均可操作图源账号、书库和下载。已保存的用户名和密码保留。',ok:'关闭鉴权',danger:true}))return;
+    if(auth.enabled&&!enabled&&!await ask({title:'关闭站点鉴权',message:'关闭后，所有能连接本站的访问者均可操作图源账号、书库和下载。已保存的密码保留。',ok:'关闭鉴权',danger:true}))return;
     if(session!==siteSettings.session)return;
     siteAuthMessage('正在保存鉴权设置…');
-    const values={enabled,username,revision:auth.revision};if(password)values.password=password;
+    const values={enabled,revision:auth.revision};if(password)values.password=password;
     const data=await api('/api/settings/auth',write('PUT',values));
-    if(!data.success||!validSiteAuth(data.settings)||typeof data.reauthenticate!=='boolean')throw new Error('服务器未返回有效保存结果，重新读取后可确认状态。');
+    if(!data.success||!validSiteAuth(data.settings))throw new Error('服务器未返回有效保存结果，重新读取后可确认状态。');
     if(session===siteSettings.session){
       applySiteAuth(data.settings);
-      siteAuthMessage(data.reauthenticate?'设置已保存，正在重新认证…':'设置已保存，后续请求立即生效。');
+      siteAuthMessage('设置已保存，后续请求立即生效。');
     }
-    if(data.reauthenticate)location.reload();
   }catch(error){
     if(session===siteSettings.session){
       if(error.code==='auth_settings_changed')siteSettings.stale=true;
@@ -96,7 +94,7 @@ function loadSiteSettings(){return Promise.all([loadSiteAuth(),refreshSettingsSo
 function leaveSiteSettings(){
   ++siteSettings.session;++siteSettings.request;++siteSettings.sourcesRequest;
   siteSettings.loading=false;siteSettings.auth=null;siteSettings.stale=false;siteSettings.refreshAfterSave=false;
-  $('site-auth-username').value='';$('site-auth-password').value='';$('site-auth-confirm').value='';
+  $('site-auth-password').value='';$('site-auth-confirm').value='';
   siteAuthMessage('');syncSiteAuthControls();
 }
 function syncSiteSettingsDialog(){
@@ -149,8 +147,12 @@ function initSiteSettings(){
   $('site-auth-toggle').onclick=()=>saveSiteAuth(!siteSettings.auth?.enabled);
   $('site-auth-reload').onclick=()=>run(async()=>{
     const session=siteSettings.session;
-    if(siteAuthDirty()&&!await ask({title:'重新读取鉴权设置',message:'未保存的用户名和密码修改将被清除。',ok:'重新读取'}))return;
+    if(siteAuthDirty()&&!await ask({title:'重新读取鉴权设置',message:'未保存的密码修改将被清除。',ok:'重新读取'}))return;
     if(session===siteSettings.session)await loadSiteAuth();
+  });
+  $('site-auth-logout').onclick=()=>run(async()=>{
+    await api('/api/auth/logout',{method:'POST'});
+    location.assign('/login');
   });
   $('settings-sources-refresh').onclick=refreshSettingsSources;
   window.addEventListener('pagehide',()=>{$('site-auth-password').value='';$('site-auth-confirm').value='';});

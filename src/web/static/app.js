@@ -85,6 +85,8 @@ if(POPOVER)$('toast').hidden=false;
 async function api(path, options={}) {
   const response=await fetch(path,{...options,headers:{'Content-Type':'application/json',...options.headers}});
   let data={};try{data=await response.json();}catch{}
+  // Expired or revoked site session: return to the password page, then back here.
+  if(response.status===401&&data.error?.code==='auth_required'){location.assign(`/login?next=${encodeURIComponent(location.pathname+location.search)}`);}
   if(!response.ok){const err=new Error(data.error?.message||data.detail||`请求失败 (${response.status})`);err.code=data.error?.code;err.source=data.error?.source;throw err;}
   return data;
 }

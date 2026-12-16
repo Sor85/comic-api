@@ -9,14 +9,15 @@ from typing import Literal
 from urllib.parse import urlencode, urlparse
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from src.auth import AuthManager, AuthUpdate, BasicAuthMiddleware
+from src.auth import (AuthManager, AuthUpdate, LoginInput, SiteAuthMiddleware, clear_session_cookie, safe_next,
+                      set_session_cookie)
 from src.errors import ComicApiError
 from src.services.aggregator import AggregatorService, search_result_payload
 from src.services import cron
@@ -32,6 +33,7 @@ load_dotenv()
 ROOT = Path(__file__).resolve().parent
 WEB_STATIC = ROOT / "src/web/static"
 INDEX_HTML = ROOT / "src/web/templates/index.html"
+LOGIN_HTML = ROOT / "src/web/templates/login.html"
 
 
 def bundled_asset_version() -> str:
@@ -161,7 +163,7 @@ def create_app(store=None, sources=None):
             await downloads.stop()
 
     app = FastAPI(title="Comic · 图源与书库", version="2.0.6", lifespan=lifespan)
-    app.add_middleware(BasicAuthMiddleware, auth=auth)
+    app.add_middleware(SiteAuthMiddleware, auth=auth)
     app.state.auth = auth
     app.state.store, app.state.service, app.state.downloads = store, service, downloads
     app.state.favorites, app.state.library_sync = favorites, library_sync
@@ -194,8 +196,35 @@ def create_app(store=None, sources=None):
         return JSONResponse(auth.status(), headers={"Cache-Control": "no-store"})
 
     @app.put("/api/settings/auth")
-    async def save_auth_settings(values: AuthUpdate):
-        return JSONResponse(await auth.save(values), headers={"Cache-Control": "no-store"})
+    async def save_auth_settings(values: AuthUpdate, request: Request):
+        response = JSONResponse(await auth.save(values), headers={"Cache-Control": "no-store"})
+        # The caller is already authorized; keep them signed in under the new password.
+        if auth.enabled:
+            set_session_cookie(response, request, auth.issue_session())
+        return response
+
+    @app.get("/login")
+    async def login_page(request: Request, next: str = ""):
+        destination = safe_next(next, request.scope.get("root_path", ""))
+        if not auth.enabled or await auth.authenticated(request.scope):
+            return RedirectResponse(destination, status_code=303, headers={"Cache-Control": "no-store"})
+        return HTMLResponse(LOGIN_HTML.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/auth/login")
+    async def login(values: LoginInput, request: Request):
+        if not auth.enabled:
+            return JSONResponse({"success": True}, headers={"Cache-Control": "no-store"})
+        if not await auth.login(values.password):
+            raise ComicApiError("密码错误", 401, "invalid_password")
+        response = JSONResponse({"success": True}, headers={"Cache-Control": "no-store"})
+        set_session_cookie(response, request, auth.issue_session())
+        return response
+
+    @app.post("/api/auth/logout")
+    async def logout(request: Request):
+        response = JSONResponse({"success": True}, headers={"Cache-Control": "no-store"})
+        clear_session_cookie(response, request)
+        return response
 
     @app.get("/api/about")
     async def about():

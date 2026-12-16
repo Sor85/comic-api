@@ -200,22 +200,18 @@
             <span class="auth-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></span>
             <div class="row-text">
               <span class="title-line"><strong id="site-auth-title">站点鉴权</strong><span class="tip" role="button" tabindex="0" data-tip="tip-auth-scope" aria-label="站点鉴权说明" aria-describedby="tip-auth-scope"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span></span>
-              <span>独立于图源账号的访问凭据</span>
+              <span>独立于图源账号的访问密码</span>
             </div>
             <button id="site-auth-toggle" class="source-toggle" type="button" role="switch" aria-checked="false" aria-label="站点鉴权" disabled>状态未读取</button>
           </div>
         </div>
         <form id="site-auth-form" class="group site-auth-form">
           <div class="card-head">
-            <strong>访问凭据</strong>
-            <span class="tip" role="button" tabindex="0" data-tip="tip-auth-security" aria-label="凭据与安全说明" aria-describedby="tip-auth-security"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>
+            <strong>访问密码</strong>
+            <span class="tip" role="button" tabindex="0" data-tip="tip-auth-security" aria-label="密码与安全说明" aria-describedby="tip-auth-security"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>
             <span id="site-auth-storage-chip" class="chip" role="button" tabindex="0" data-tip="site-auth-storage" aria-describedby="site-auth-storage"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.66 3.58 3 8 3s8-1.34 8-3V6"/><path d="M4 12v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg><span id="site-auth-storage-label">读取中</span></span>
           </div>
           <fieldset id="site-auth-fields" class="site-auth-fields" disabled>
-            <div class="field field-wide">
-              <div class="field-label"><label for="site-auth-username">用户名</label></div>
-              <div class="input-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg><input id="site-auth-username" name="username" autocomplete="username" maxlength="128" spellcheck="false"></div>
-            </div>
             <div class="field">
               <div class="field-label"><label for="site-auth-password">新密码</label><span id="site-auth-password-tip" class="tip" role="button" tabindex="0" data-tip="site-auth-password-note" aria-label="密码说明" aria-describedby="site-auth-password-note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span></div>
               <div class="input-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg><input id="site-auth-password" name="password" type="password" autocomplete="new-password" maxlength="1024" aria-describedby="site-auth-password-note"></div>
@@ -228,12 +224,13 @@
           <div class="form-foot">
             <p id="site-auth-message" class="status" role="status" aria-live="polite"></p>
             <button id="site-auth-reload" class="icon-btn ghost" type="button" aria-label="重新读取" data-tip-text="重新读取服务器上的鉴权设置"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button>
-            <button id="site-auth-save" class="primary" type="submit" disabled>保存凭据</button>
+            <button id="site-auth-logout" class="icon-btn ghost" type="button" aria-label="退出登录" data-tip-text="退出登录，结束当前浏览器的会话" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2"/><path d="M9 12h12l-3-3"/><path d="m18 15 3-3"/></svg></button>
+            <button id="site-auth-save" class="primary" type="submit" disabled>保存密码</button>
           </div>
         </form>
         <div class="tip-sources" hidden>
-          <div id="tip-auth-scope"><p>默认关闭。开启后，页面、API、图片和下载均需要用户名与密码，健康检查保持公开。</p><p>关闭鉴权会开放实例访问，已保存凭据保留。</p></div>
-          <div id="tip-auth-security"><p>开关与保存按钮均提交当前表单，立即生效；开启或修改凭据后需重新认证。</p><p>HTTP Basic 不加密传输，公网访问必须使用 HTTPS。所有通过认证的人均可操作实例中的账号、书库和下载。</p></div>
+          <div id="tip-auth-scope"><p>默认关闭。开启后，页面、API、图片和下载均需要访问密码，健康检查保持公开。</p><p>关闭鉴权会开放实例访问，已保存密码保留。</p></div>
+          <div id="tip-auth-security"><p>开关与保存按钮均提交当前表单，立即生效。设置新密码后，其他浏览器的登录会话全部失效，当前浏览器保持登录。</p><p>浏览器登录后保持 30 天；API 客户端使用 <code>Authorization: Bearer &lt;密码&gt;</code> 或 HTTP Basic（用户名任意）。密码以明文传输，公网访问必须使用 HTTPS。所有通过认证的人均可操作实例中的账号、书库和下载。</p></div>
           <p id="site-auth-storage">鉴权配置正在读取。</p>
           <p id="site-auth-password-note">密码不会回显。留空时保留现有密码。</p>
         </div>

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0e0e12">
+  <meta name="robots" content="noindex">
+  <title>登录 · Comic</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f26d3f'/%3E%3Cpath d='M9 7h10a4 4 0 0 1 4 4v14h-2.5a4.5 4.5 0 0 0-4.5-4.5H9z' fill='%23fff'/%3E%3C/svg%3E">
+  <script>
+    (()=>{
+      let light=null;try{light=JSON.parse(localStorage.getItem('comic:light'));}catch{}
+      if(typeof light!=='boolean')light=!matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.classList.toggle('light',light);
+      if(light)document.querySelector('meta[name=theme-color]').content='#f7f5f1';
+    })();
+  </script>
+  <style>
+    :root{color-scheme:dark;--bg:#0e0e12;--surface:#18181e;--panel:#16161b;--text:#f2f0eb;--muted:#8f8d95;--hairline:#ffffff12;
+      --accent:#f26d3f;--accent-hi:#ff8559;--accent-ink:#1a1208;--danger:#ef8080;
+      --shadow:0 0 0 1px #ffffff0f,0 28px 70px -18px #000000b3,0 10px 28px -14px #00000080}
+    :root.light{color-scheme:light;--bg:#f7f5f1;--surface:#fffefc;--panel:#fff;--text:#1c1a17;--muted:#7b7770;--hairline:#1c1a1714;
+      --accent:#e05a2b;--accent-hi:#c94e22;--accent-ink:#fff;--danger:#c0392b;
+      --shadow:0 0 0 1px #1c1a170d,0 28px 70px -20px #1c1a1745,0 10px 28px -14px #1c1a1726}
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--text);
+      font:15px/1.6 "Segoe UI",-apple-system,system-ui,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+    .login{width:min(360px,100%);padding:32px 28px 26px;border-radius:20px;background:var(--panel);box-shadow:var(--shadow);font-size:15px;line-height:1.6}
+    .brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+    .brand svg{width:40px;height:40px;flex:0 0 auto}
+    .brand strong{display:block;font-size:18px;line-height:1.3}
+    .brand span{display:block;color:var(--muted);font-size:13px}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    .input-wrap{position:relative;display:flex;align-items:center}
+    .input-wrap svg{position:absolute;left:12px;width:16px;height:16px;color:var(--muted);opacity:.75;pointer-events:none;transition:color .15s,opacity .15s}
+    .input-wrap:focus-within svg{color:var(--accent);opacity:1}
+    input{width:100%;font:inherit;color:inherit;padding:10px 12px 10px 36px;border-radius:11px;border:1px solid transparent;background:var(--surface);
+      box-shadow:inset 0 0 0 1px var(--hairline);outline:none;transition:box-shadow .15s,border-color .15s}
+    input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+    button{width:100%;margin-top:16px;font:inherit;font-weight:600;padding:10px 16px;border-radius:999px;border:0;background:var(--accent);color:var(--accent-ink);
+      transition:background-color .15s,opacity .15s,transform .15s}
+    button:hover{background:var(--accent-hi)}
+    button:active{transform:scale(.98)}
+    button:disabled{opacity:.55;transform:none}
+    .message{min-height:1.6em;margin:10px 0 0;font-size:13px;color:var(--danger)}
+  </style>
+</head>
+<body>
+  <main class="login">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#f26d3f"/><path d="M9 7h10a4 4 0 0 1 4 4v14h-2.5a4.5 4.5 0 0 0-4.5-4.5H9z" fill="#fff"/></svg>
+      <div><strong>Comic</strong><span>此站点已开启访问鉴权</span></div>
+    </div>
+    <form id="login-form" novalidate>
+      <label for="password">访问密码</label>
+      <div class="input-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><circle cx="12" cy="16" r="1"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg>
+        <input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required autofocus aria-describedby="message">
+      </div>
+      <button id="submit" type="submit">进入</button>
+      <p id="message" class="message" role="alert" aria-live="assertive"></p>
+    </form>
+  </main>
+  <script>
+    (()=>{
+      const form=document.getElementById('login-form'),input=document.getElementById('password'),submit=document.getElementById('submit'),message=document.getElementById('message');
+      // Same-site absolute paths only; anything else returns to the home page.
+      const next=(()=>{const value=new URLSearchParams(location.search).get('next')||'';return /^\/(?![\/\\])/.test(value)&&!/[\u0000-\u001f\\]/.test(value)?value:new URL('./',location.href).pathname;})();
+      form.addEventListener('submit',async event=>{
+        event.preventDefault();
+        if(!input.value){message.textContent='密码不能为空。';input.focus();return;}
+        submit.disabled=true;message.textContent='';
+        try{
+          const response=await fetch(new URL('api/auth/login',location.href),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:input.value}),credentials:'same-origin'});
+          let data={};try{data=await response.json();}catch{}
+          if(!response.ok)throw new Error(data.error?.message||`登录失败 (${response.status})`);
+          input.value='';location.replace(next);
+        }catch(error){
+          message.textContent=error.message==='Failed to fetch'||error.name==='TypeError'?'无法连接服务器。':error.message;
+          input.select();
+        }finally{submit.disabled=false;}
+      });
+    })();
+  </script>
+</body>
+</html>

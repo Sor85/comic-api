@@ -46,7 +46,7 @@ Python / FastAPI 多图源漫画 WebUI。内置禁漫、哔咔、拷贝漫画、
 - **nhentai 图源**：基于官方 API v2 的搜索、标签搜索、最新、分类、人气榜、随机与阅读；标签搜索内置 JM 主题标签的对应映射，仅收录两边存在且含义对应的项，兼容已登记的繁简名称；可选绑定 API Key 提高限额，PDF 下载使用官方归档接口。
 - **阅读记录存服务器**：观看记录与阅读进度改存服务器 SQLite，多设备共享；支持从浏览器旧数据导入。打开阅读器后首次翻页才开始写入，只打开不翻页不改动「继续阅读」；滚动模式以页码变化为准。
 - **图源开关**：每个图源可独立启用或关闭，关闭后退出搜索、发现与收藏入口，并停止相关任务。
-- **站点鉴权**：可选的 HTTP Basic 用户名密码鉴权，默认关闭，可在设置中在线修改。
+- **站点鉴权**：可选的单密码访问鉴权，不需要账号；浏览器在密码登录页登录后保持 30 天，更换密码后其他会话全部失效。默认关闭，可在设置中在线修改。
 - **统一设置与界面重构**：设置窗口整合站点鉴权、图源管理、浏览偏好与「关于」（运行中的版本号、项目主页、版本记录、问题反馈、原项目与开源协议）；收藏、设置、详情界面重构，采用层叠模态窗口和自绘下拉菜单。
 
 ### 修复的问题
@@ -79,7 +79,6 @@ services:
       - TZ=Asia/Shanghai
       - DATA_DIR=/app/data
       - AUTH_ENABLED=${AUTH_ENABLED:-false}
-      - AUTH_USERNAME=${AUTH_USERNAME:-}
       - AUTH_PASSWORD=${AUTH_PASSWORD:-}
       - LIBRARY_DOWNLOAD_ROOTS=${LIBRARY_DOWNLOAD_ROOTS:-/app/data/library}
       - BIKA_ACCOUNT=${BIKA_ACCOUNT:-}
@@ -107,7 +106,7 @@ docker compose up -d
 
 访问 http://localhost:34587 。本地运行使用 `pip install -r requirements.txt && python main.py`，端口 8699。只运行一个服务进程。
 
-图源账号在「设置 → 图源管理 → 登录凭证」绑定，凭据加密保存在 SQLite。站点鉴权默认关闭，可在「设置 → 站点鉴权」开启（HTTP Basic，立即生效）；未开启时不要直接暴露到公网，公网访问需配合 HTTPS。
+图源账号在「设置 → 图源管理 → 登录凭证」绑定，凭据加密保存在 SQLite。站点鉴权默认关闭，可在「设置 → 站点鉴权」开启（单密码，立即生效）；未开启时不要直接暴露到公网，公网访问需配合 HTTPS。
 
 ## 数据与功能
 
@@ -148,14 +147,17 @@ docker compose up -d
 
 ## API
 
-请求与响应均为 JSON。开启站点鉴权后，除 `GET /health` 外均需 HTTP Basic 认证。服务运行时也可打开 `http://<地址>:<端口>/docs` 查看交互式接口文档（FastAPI 自动生成）。
+请求与响应均为 JSON。开启站点鉴权后，除 `GET /health` 与登录相关接口外均需认证：浏览器使用登录后的会话 Cookie，API 客户端使用 `Authorization: Bearer <密码>`，或 HTTP Basic（用户名任意，例如 `curl -u :<密码>`）。服务运行时也可打开 `http://<地址>:<端口>/docs` 查看交互式接口文档（FastAPI 自动生成）。
 
 **图源与设置**
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/health` | 健康检查，公开访问 |
-| GET / PUT | `/api/settings/auth` | 站点鉴权；PUT 字段 `enabled/username/password/revision`，密码留空保留原值 |
+| GET / PUT | `/api/settings/auth` | 站点鉴权；PUT 字段 `enabled/password/revision`，密码留空保留原值 |
+| GET | `/login` | 密码登录页，公开访问 |
+| POST | `/api/auth/login` | 密码登录：`{"password":"..."}`，成功后设置会话 Cookie；失败响应延迟 1 秒 |
+| POST | `/api/auth/logout` | 退出登录，清除会话 Cookie |
 | GET | `/api/sources` | 图源能力、账号状态与开关 |
 | PUT | `/api/sources/{source}/state` | 启用／关闭图源：`{"enabled":true}` |
 | POST | `/api/sources/{source}/login` | 绑定账号，字段按图源 `login_fields`（如 nhentai 为 `api_key`） |
@@ -239,7 +241,7 @@ docker compose up -d
 
 ```
 main.py                  FastAPI 路由与应用装配
-src/auth.py              站点 HTTP Basic 鉴权
+src/auth.py              站点单密码鉴权与会话
 src/storage.py           SQLite 存储与 AES-GCM 凭据加密
 src/sources/             图源插件（bika / jm / copy / nhentai）
 src/clients/             上游协议客户端

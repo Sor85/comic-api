@@ -26,32 +26,33 @@ class Element{
 }
 function harness(initial={}){
   const roots={},root=id=>roots[id]||(roots[id]=new Element());
-  const calls=[],prompts=[],events={},counts={reload:0,sources:0,health:0};
+  const calls=[],prompts=[],events={},counts={reload:0,sources:0,health:0},assigned=[];
   const openers=[new Element(),new Element()],closeButton=new Element();closeButton.dataset.close='settings-dialog';
   const document={body:new Element(),querySelectorAll:selector=>selector==='[data-settings-open]'?openers:selector==='[data-close]'?[closeButton]:selector==='dialog:not(#reader-dialog)'?['settings-dialog','source-settings-dialog','credentials-dialog','ask-dialog'].map(root):[]};
-  let server={enabled:false,username:'',password_configured:false,revision:'first',storage:'environment',...initial},version=0;
+  let server={enabled:false,password_configured:false,revision:'first',storage:'environment',...initial},version=0;
   const context=vm.createContext({
     document,$:root,node:(_tag,text)=>{const el=new Element();if(text!==undefined)el.textContent=text;return el;},svgIcon:name=>`<svg data-icon="${name}"></svg>`,
     write:(method,data)=>({method,body:JSON.stringify(data)}),
     api:async(path,options={})=>{
       calls.push({path,options});if(!options.method)return {...server};
-      const values=JSON.parse(options.body),previous=server;
-      server={...server,enabled:values.enabled,username:values.username,password_configured:server.password_configured||!!values.password,revision:`revision-${++version}`,storage:'database'};
-      return {success:true,settings:{...server},reauthenticate:server.enabled&&(!previous.enabled||previous.username!==server.username||!!values.password)};
+      if(path==='/api/auth/logout')return {success:true};
+      const values=JSON.parse(options.body);
+      server={...server,enabled:values.enabled,password_configured:server.password_configured||!!values.password,revision:`revision-${++version}`,storage:'database'};
+      return {success:true,settings:{...server}};
     },
     ask:async options=>{prompts.push(options);return true;},run:async action=>action(),
     loadSources:async()=>{counts.sources++;},runHealthChecks:()=>{counts.health++;},
-    window:{addEventListener:(name,handler)=>events[name]=handler},location:{reload:()=>counts.reload++},
+    window:{addEventListener:(name,handler)=>events[name]=handler},location:{reload:()=>counts.reload++,assign:url=>assigned.push(url)},
   });
   vm.runInContext(settings,context);context.initSiteSettings();
   for(const prefix of ["document.querySelectorAll('[data-close]')","document.querySelectorAll('dialog:not(#reader-dialog)')"])
     vm.runInContext(app.split('\n').find(line=>line.startsWith(prefix)),context);
   const state=vm.runInContext('siteSettings',context);
-  return {context,state,root,calls,prompts,counts,events,openers,closeButton,document,setServer:value=>server=value};
+  return {context,state,root,calls,prompts,counts,assigned,events,openers,closeButton,document,setServer:value=>server=value};
 }
 
-function fill(h,username,password,confirmation=password){
-  h.root('site-auth-username').value=username;h.root('site-auth-password').value=password;h.root('site-auth-confirm').value=confirmation;
+function fill(h,password,confirmation=password){
+  h.root('site-auth-password').value=password;h.root('site-auth-confirm').value=confirmation;
 }
 
 test('统一设置模态窗口包含图源列表、独立站点表单与桌面移动入口',()=>{
@@ -71,6 +72,26 @@ test('统一设置模态窗口包含图源列表、独立站点表单与桌面�
   assert.doesNotMatch(settings,/localStorage|sessionStorage/);
 });
 
+test('站点鉴权只有密码字段，不再出现用户名',()=>{
+  const pane=html.slice(html.indexOf('<section id="settings-pane-auth"'),html.indexOf('</section>',html.indexOf('<section id="settings-pane-auth"')));
+  assert.doesNotMatch(pane,/<label[^>]*>用户名|site-auth-username|autocomplete="username"/);
+  assert.match(pane,/id="site-auth-password"/);assert.match(pane,/id="site-auth-confirm"/);assert.match(pane,/id="site-auth-logout"[^>]*hidden/);
+  assert.doesNotMatch(settings,/username/);
+});
+
+test('退出登录按钮只在鉴权开启时显示，点击后结束会话并跳转登录页',async()=>{
+  const h=harness();await h.context.loadSiteAuth();assert.equal(h.root('site-auth-logout').hidden,true);
+  const on=harness({enabled:true,password_configured:true});await on.context.loadSiteAuth();
+  assert.equal(on.root('site-auth-logout').hidden,false);
+  await on.root('site-auth-logout').onclick();
+  assert.equal(on.calls.at(-1).path,'/api/auth/logout');assert.equal(on.calls.at(-1).options.method,'POST');
+  assert.deepEqual(on.assigned,['/login']);
+});
+
+test('接口返回站点认证失败时跳转密码登录页并带回当前地址',()=>{
+  assert.match(app,/response\.status===401&&data\.error\?\.code==='auth_required'\)\{location\.assign\(`\/login\?next=\$\{encodeURIComponent\(location\.pathname\+location\.search\)\}`\)/);
+});
+
 test('首次读取显示真实开关与密码配置状态，不回填密码',async()=>{
   const h=harness();await h.context.loadSiteAuth();
   assert.equal(h.state.auth.enabled,false);
@@ -81,50 +102,51 @@ test('首次读取显示真实开关与密码配置状态，不回填密码',asy
   assert.equal(h.calls[0].options.cache,'no-store');
 });
 
-test('可先保存凭据而不开启鉴权，成功后清空两次密码输入',async()=>{
-  const h=harness();await h.context.loadSiteAuth();fill(h,'reader','private');
+test('可先保存密码而不开启鉴权，成功后清空两次密码输入',async()=>{
+  const h=harness();await h.context.loadSiteAuth();fill(h,'private');
   await h.context.saveSiteAuth(false);
   const request=h.calls.find(call=>call.options.method==='PUT');
   assert.equal(request.path,'/api/settings/auth');
-  assert.deepEqual(JSON.parse(request.options.body),{enabled:false,username:'reader',revision:'first',password:'private'});
+  assert.deepEqual(JSON.parse(request.options.body),{enabled:false,revision:'first',password:'private'});
   assert.equal(h.state.auth.password_configured,true);
   assert.equal(h.root('site-auth-password').value,'');assert.equal(h.root('site-auth-confirm').value,'');
   assert.equal(h.counts.reload,0);
   assert.doesNotMatch(JSON.stringify(h.state),/private/);
 });
 
-test('密码留空时只提交用户名和开关，不覆盖已保存密码',async()=>{
-  const h=harness({enabled:true,username:'reader',password_configured:true});await h.context.loadSiteAuth();
-  fill(h,'renamed','');await h.context.saveSiteAuth(true);
+test('密码留空时只提交开关，不覆盖已保存密码，也不再提交用户名',async()=>{
+  const h=harness({enabled:true,password_configured:true});await h.context.loadSiteAuth();
+  fill(h,'');await h.context.saveSiteAuth(true);
   const body=JSON.parse(h.calls.at(-1).options.body);
-  assert.equal(body.username,'renamed');assert.equal('password' in body,false);
-  assert.equal(h.counts.reload,1);
+  assert.deepEqual(Object.keys(body).sort(),['enabled','revision']);
+  assert.equal(h.counts.reload,0);
 });
 
 test('开启鉴权等待服务器确认，不提前翻转开关，并阻止重复保存',async()=>{
-  const h=harness({username:'reader',password_configured:true});await h.context.loadSiteAuth();
+  const h=harness({password_configured:true});await h.context.loadSiteAuth();
   let resolve,requests=0;h.context.api=()=>{requests++;return new Promise(done=>resolve=done);};
   const saving=h.context.saveSiteAuth(true);
   assert.equal(h.root('site-auth-toggle').attributes['aria-checked'],'false');
   assert.equal(h.root('site-auth-fields').disabled,true);
   assert.equal(h.root('site-auth-toggle').disabled,true);
   await h.context.saveSiteAuth(true);assert.equal(requests,1);
-  resolve({success:true,settings:{...plain(h.state.auth),enabled:true,revision:'new'},reauthenticate:true});await saving;
-  assert.equal(h.root('site-auth-toggle').attributes['aria-checked'],'true');assert.equal(h.counts.reload,1);
+  resolve({success:true,settings:{...plain(h.state.auth),enabled:true,revision:'new'}});await saving;
+  // The server issues a new session cookie with the response, so the page stays usable without reloading.
+  assert.equal(h.root('site-auth-toggle').attributes['aria-checked'],'true');assert.equal(h.counts.reload,0);
 });
 
-test('首次开启可同时保存新凭据，缺失或两次密码不一致时不发请求',async()=>{
+test('首次开启可同时保存新密码，缺失或两次密码不一致时不发请求',async()=>{
   const h=harness();await h.context.loadSiteAuth();
   await h.context.saveSiteAuth(true);assert.equal(h.calls.length,1);
-  assert.match(h.root('site-auth-message').textContent,/需要用户名和密码/);
-  fill(h,'reader','first','second');await h.context.saveSiteAuth(true);
+  assert.match(h.root('site-auth-message').textContent,/需要设置密码/);
+  fill(h,'first','second');await h.context.saveSiteAuth(true);
   assert.equal(h.calls.length,1);assert.match(h.root('site-auth-message').textContent,/不一致/);
-  fill(h,'reader','private');await h.context.saveSiteAuth(true);
-  assert.equal(h.state.auth.enabled,true);assert.equal(h.counts.reload,1);
+  fill(h,'private');await h.context.saveSiteAuth(true);
+  assert.equal(h.state.auth.enabled,true);assert.equal(h.counts.reload,0);
 });
 
-test('关闭鉴权需确认，取消不写入，关闭保留已配置凭据',async()=>{
-  const h=harness({enabled:true,username:'reader',password_configured:true});await h.context.loadSiteAuth();
+test('关闭鉴权需确认，取消不写入，关闭保留已配置密码',async()=>{
+  const h=harness({enabled:true,password_configured:true});await h.context.loadSiteAuth();
   h.context.ask=async()=>false;await h.context.saveSiteAuth(false);
   assert.equal(h.calls.length,1);assert.equal(h.state.auth.enabled,true);
   h.context.ask=async options=>{h.prompts.push(options);return true;};await h.context.saveSiteAuth(false);
@@ -133,23 +155,23 @@ test('关闭鉴权需确认，取消不写入，关闭保留已配置凭据',asy
 });
 
 test('保存失败保留旧开关与输入，不假报成功或重新认证',async()=>{
-  const h=harness();await h.context.loadSiteAuth();fill(h,'reader','private');
+  const h=harness();await h.context.loadSiteAuth();fill(h,'private');
   h.context.api=async()=>{throw new Error('磁盘写入失败');};await h.context.saveSiteAuth(true);
   assert.equal(h.state.auth.enabled,false);assert.equal(h.root('site-auth-password').value,'private');
-  assert.equal(h.root('site-auth-username').value,'reader');assert.equal(h.root('site-auth-save').disabled,false);
+  assert.equal(h.root('site-auth-save').disabled,false);
   assert.match(h.root('site-auth-message').textContent,/磁盘写入失败/);assert.equal(h.counts.reload,0);
 });
 
 test('旧版本保存冲突阻止继续覆盖，重新读取前提示丢弃未保存内容',async()=>{
-  const h=harness();await h.context.loadSiteAuth();fill(h,'reader','private');
+  const h=harness();await h.context.loadSiteAuth();fill(h,'private');
   h.context.api=async()=>{throw Object.assign(new Error('鉴权设置已变更'),{code:'auth_settings_changed'});};
   await h.context.saveSiteAuth(true);
   assert.equal(h.root('site-auth-save').disabled,true);assert.equal(h.root('site-auth-toggle').disabled,true);
   assert.equal(h.root('site-auth-reload').disabled,false);assert.equal(h.root('site-auth-password').value,'private');
-  h.context.api=async()=>({enabled:false,username:'other',password_configured:true,revision:'newer',storage:'database'});
+  h.context.api=async()=>({enabled:false,password_configured:true,revision:'newer',storage:'database'});
   await h.root('site-auth-reload').onclick();
   assert.match(h.prompts[0].message,/未保存/);assert.equal(h.state.stale,false);
-  assert.equal(h.root('site-auth-username').value,'other');assert.equal(h.root('site-auth-password').value,'');
+  assert.equal(h.state.auth.revision,'newer');assert.equal(h.root('site-auth-password').value,'');
 });
 
 test('读取鉴权失败不显示默认关闭，图源区域仍独立可用',async()=>{
@@ -168,17 +190,17 @@ test('站点认证失败不调用图源登录接口，表单保持不可写',asy
 });
 
 test('离开设置清除密码，迟到读取不会恢复旧字段，pagehide 也清除密码',async()=>{
-  const h=harness();await h.context.loadSiteAuth();fill(h,'reader','private');
+  const h=harness();await h.context.loadSiteAuth();fill(h,'private');
   let resolve;h.context.api=()=>new Promise(done=>resolve=done);
   const loading=h.context.loadSiteAuth();h.context.leaveSiteSettings();
-  resolve({enabled:true,username:'stale',password_configured:true,revision:'old'});await loading;
-  assert.equal(h.state.auth,null);assert.equal(h.root('site-auth-username').value,'');assert.equal(h.root('site-auth-password').value,'');
-  fill(h,'reader','private');h.events.pagehide();
+  resolve({enabled:true,password_configured:true,revision:'old'});await loading;
+  assert.equal(h.state.auth,null);assert.equal(h.root('site-auth-password').value,'');
+  fill(h,'private');h.events.pagehide();
   assert.equal(h.root('site-auth-password').value,'');assert.equal(h.root('site-auth-confirm').value,'');
 });
 
 for(const method of ['button','backdrop','escape'])test(`设置通过 ${method} 关闭时统一清理密码、子窗口和滚动锁`,async()=>{
-  const h=harness();await h.openers[0].onclick();fill(h,'reader','private');
+  const h=harness();await h.openers[0].onclick();fill(h,'private');
   assert.equal(h.root('settings-dialog').open,true);assert.ok(h.document.body.classes.has('site-settings-open'));
   assert.equal(h.openers[1].attributes['aria-expanded'],'true');
   await h.openers[1].onclick();assert.equal(h.root('settings-dialog').modalShows,1);
@@ -195,7 +217,7 @@ for(const method of ['button','backdrop','escape'])test(`设置通过 ${method} 
 });
 
 test('嵌套图源与凭据窗口关闭只返回上层，不清除父设置表单',async()=>{
-  const h=harness();await h.context.openSiteSettings();fill(h,'reader','draft');
+  const h=harness();await h.context.openSiteSettings();fill(h,'draft');
   h.root('source-settings-dialog').showModal();h.root('credentials-dialog').showModal();
   h.root('credentials-dialog').cancel();await flush();
   assert.equal(h.root('source-settings-dialog').open,true);assert.equal(h.root('settings-dialog').open,true);
@@ -206,7 +228,7 @@ test('嵌套图源与凭据窗口关闭只返回上层，不清除父设置表�
 });
 
 test('关闭后立即重开不会被旧 close 事件清空新会话',async()=>{
-  const h=harness();await h.context.openSiteSettings();fill(h,'reader','draft');
+  const h=harness();await h.context.openSiteSettings();fill(h,'draft');
   h.closeButton.onclick();const reopening=h.context.openSiteSettings();
   assert.equal(h.root('site-auth-password').value,'');
   await reopening;await flush();
@@ -214,27 +236,27 @@ test('关闭后立即重开不会被旧 close 事件清空新会话',async()=>{
 });
 
 test('保存中关闭并重开时等待保存结束，再读取当前状态，不回填旧响应',async()=>{
-  const h=harness();await h.context.openSiteSettings();fill(h,'reader','private');
-  let resolvePut;h.context.api=(_path,options={})=>options.method?new Promise(resolve=>resolvePut=resolve):Promise.resolve({enabled:false,username:'latest',password_configured:true,revision:'latest',storage:'database'});
+  const h=harness();await h.context.openSiteSettings();fill(h,'private');
+  let resolvePut;h.context.api=(_path,options={})=>options.method?new Promise(resolve=>resolvePut=resolve):Promise.resolve({enabled:false,password_configured:true,revision:'latest',storage:'database'});
   const saving=h.context.saveSiteAuth(false);h.context.closeSiteSettings();await h.context.openSiteSettings();
   assert.equal(h.root('site-auth-fields').disabled,true);assert.match(h.root('site-auth-message').textContent,/等待保存/);
-  resolvePut({success:true,settings:{enabled:false,username:'old-result',password_configured:true,revision:'old'},reauthenticate:false});
+  resolvePut({success:true,settings:{enabled:false,password_configured:true,revision:'old'}});
   await saving;await flush();
-  assert.equal(h.root('site-auth-username').value,'latest');assert.equal(h.root('site-auth-password').value,'');
+  assert.equal(h.state.auth.revision,'latest');assert.equal(h.root('site-auth-password').value,'');
   assert.equal(h.root('site-auth-fields').disabled,false);
 });
 
-test('关闭窗口后的成功改密仍触发认证，但不恢复已关闭表单',async()=>{
-  const h=harness();await h.context.openSiteSettings();fill(h,'reader','private');
+test('关闭窗口后的成功改密不恢复已关闭表单',async()=>{
+  const h=harness();await h.context.openSiteSettings();fill(h,'private');
   let resolve;h.context.api=()=>new Promise(done=>resolve=done);
   const saving=h.context.saveSiteAuth(true);h.context.closeSiteSettings();
-  resolve({success:true,settings:{enabled:true,username:'reader',password_configured:true,revision:'new'},reauthenticate:true});
+  resolve({success:true,settings:{enabled:true,password_configured:true,revision:'new'}});
   await saving;await flush();
-  assert.equal(h.state.auth,null);assert.equal(h.root('site-auth-username').value,'');assert.equal(h.counts.reload,1);
+  assert.equal(h.state.auth,null);assert.equal(h.root('site-auth-password').value,'');assert.equal(h.counts.reload,0);
 });
 
 test('关闭鉴权确认尚未结束时关闭父窗，不发送迟到的保存请求',async()=>{
-  const h=harness({enabled:true,username:'reader',password_configured:true});await h.context.openSiteSettings();
+  const h=harness({enabled:true,password_configured:true});await h.context.openSiteSettings();
   let confirm;h.context.ask=()=>{h.root('ask-dialog').showModal();return new Promise(resolve=>confirm=resolve);};
   const saving=h.context.saveSiteAuth(false);h.context.closeSiteSettings();confirm(true);await saving;
   assert.equal(h.root('ask-dialog').open,false);assert.ok(!h.calls.some(call=>call.options.method==='PUT'));
@@ -308,7 +330,7 @@ test('浏览器导航关闭设置窗口并正常恢复原搜索快照',async()=>
 });
 
 test('图源状态引起底层导航回退时保留设置窗口和未保存凭据',async()=>{
-  const h=routeHarness();h.state.tab='jm-favorites';await h.context.openSiteSettings();fill(h,'reader','draft');
+  const h=routeHarness();h.state.tab='jm-favorites';await h.context.openSiteSettings();fill(h,'draft');
   h.context.showTab('browse',true,false);await flush();
   assert.equal(h.root('settings-dialog').open,true);assert.equal(h.root('site-auth-password').value,'draft');assert.equal(h.state.tab,'browse');
   assert.match(app,/if\(hidden&&state\.tab===tab\)showTab\('browse',true,false\)/);

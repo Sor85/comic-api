@@ -7,8 +7,8 @@ import pytest
 def site_auth_environment(monkeypatch):
     """Keep tests independent of deployment credentials and the local .env file."""
     monkeypatch.setenv("AUTH_ENABLED", "false")
-    monkeypatch.setenv("AUTH_USERNAME", "")
     monkeypatch.setenv("AUTH_PASSWORD", "")
+    monkeypatch.setattr("src.auth.LOGIN_FAILURE_DELAY", 0)
 
 
 @pytest.fixture(autouse=True)
