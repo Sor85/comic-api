@@ -237,6 +237,15 @@ body[data-modal-depth]:not([data-modal-depth="1"]) :is(header,main,.tabbar,#to-t
 .cover-mark svg{width:13px;height:13px;flex:none;fill:currentColor;stroke:none}
 .cover-mark.library{background:color-mix(in srgb,var(--accent) 82%,#000)}
 .cover-mark.favorite svg{color:#fbbf24}
+.cover-mark.browsed svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* Browsed cards stay readable but recede, so unseen works stand out when scanning a page. */
+.card-browsed .cover img.ready{opacity:.42;transition:opacity .2s ease}
+.card-browsed .card-info h3{color:var(--muted);font-weight:500}
+.card-browsed .card-open:hover .cover img.ready,.card-browsed .card-open:focus-visible .cover img.ready{opacity:1}
+.browsed-toggle{margin-left:auto;display:inline-flex;align-items:center;gap:6px}
+.browsed-toggle svg{width:15px;height:15px}
+.danger-link{flex:0 0 auto;color:var(--danger)}
+.danger-link:hover{color:var(--danger);opacity:.8}
 .cover-tag{position:absolute;left:8px;right:8px;bottom:8px;z-index:2;padding:3px 8px;border-radius:7px;font-size:11px;color:#fff;background:#000000a6;backdrop-filter:blur(4px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cover-progress{position:absolute;left:0;right:0;bottom:0;z-index:2;height:4px;background:#0000008c}
 .cover-progress::after{content:"";position:absolute;inset:0;background:var(--accent);transform:scaleX(var(--p,0));transform-origin:left}

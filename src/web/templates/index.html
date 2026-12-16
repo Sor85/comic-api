@@ -27,6 +27,7 @@
   <script src="/static/dropdown.js?v=30" defer></script>
   <script src="/static/number-input.js?v=30" defer></script>
   <script src="/static/site-settings.js?v=30" defer></script>
+  <script src="/static/browsed.js?v=30" defer></script>
   <script src="/static/app.js?v=30" defer></script>
   <script src="/static/cron-editor.js?v=30" defer></script>
   <script src="/static/library-sync.js?v=30" defer></script>
@@ -99,6 +100,7 @@
           <button id="results-back" class="icon-btn ghost" type="button" title="返回首页" aria-label="返回首页"><svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg></button>
           <h2 id="results-title"></h2>
           <span id="results-meta" class="muted"></span>
+          <button id="browsed-toggle" class="chip browsed-toggle" type="button" aria-pressed="false" hidden></button>
         </div>
         <div id="filters" class="filters"></div>
         <p id="browse-status" class="status" role="status"></p>
@@ -182,7 +184,7 @@
   </main>
   <dialog id="settings-dialog" class="modal site-settings-dialog" aria-labelledby="settings-title">
     <div class="modal-head">
-      <div class="modal-title"><h2 id="settings-title">设置</h2><p>站点访问与图源配置保存在服务器，对所有浏览器生效；浏览偏好仅保存在当前浏览器</p></div>
+      <div class="modal-title"><h2 id="settings-title">设置</h2><p>站点访问与图源配置保存在服务器，对所有浏览器生效；浏览偏好开关仅保存在当前浏览器</p></div>
       <button class="icon-btn ghost" data-close="settings-dialog" type="button" title="关闭设置" aria-label="关闭设置" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
     <div class="settings-tabs" role="tablist" aria-label="设置分类">
@@ -250,11 +252,15 @@
         </div>
       </section>
       <section id="settings-pane-browse" class="settings-pane" role="tabpanel" aria-labelledby="settings-browse-title" hidden>
-        <div class="pane-intro"><h3 id="settings-browse-title">浏览偏好</h3><p>仅保存在当前浏览器</p></div>
+        <div class="pane-intro"><h3 id="settings-browse-title">浏览偏好</h3><p>偏好开关仅保存在当前浏览器，浏览记录保存在服务器</p></div>
         <div class="group">
           <div class="group-row">
             <div class="row-text"><strong>最近搜索恢复页码</strong><span>点击最近搜索时回到上次浏览的位置，包括结果页中切换的图源、筛选、排序与页码；在搜索框中重新搜索从第 1 页开始</span></div>
             <button id="recent-page-toggle" class="source-toggle" type="button" role="switch" aria-checked="true" aria-label="最近搜索恢复页码"></button>
+          </div>
+          <div class="group-row">
+            <div class="row-text"><strong>浏览记录</strong><span>搜索与发现结果中停留过的卡片记为已浏览，下次出现时封面变暗并带有标记，结果页可隐藏已浏览的漫画；记录保存在服务器，各设备共享</span><span id="browsed-count"></span></div>
+            <button id="browsed-clear" class="link-btn danger-link" type="button">清除</button>
           </div>
         </div>
       </section>

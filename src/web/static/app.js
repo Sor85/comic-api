@@ -5,7 +5,7 @@ const state = {
   sources: [], tab: 'browse', books: [], categories: [], detail: null, detailItem: null, reader: null,
   discover: {source: '', action: 'latest', page: 1, name: '', sort: '', mode: 'day'}, search: null, searchCounts: null, view: 'home',
   health: {}, healthDots: {}, chapterDesc: readLocal('comic:chapter-desc') === true,
-  recentPage: readLocal('comic:recent-page') !== false,
+  recentPage: readLocal('comic:recent-page') !== false, hideBrowsed: readLocal('comic:hide-browsed') === true,
   searchMode: 'keyword', searchCategories: {}, searchCategoryRequests: {},
   browseRequest: 0, shelfRequest: 0, detailRequest: 0, readerRequest: 0, resultItems: [], resultShown: 0, activeTasks: 0,
   reading: [], readingIndex: new Map(), readingLoaded: false, favoriteIds: {},
@@ -50,6 +50,8 @@ const icons = {
   bookmark:'<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
   dots:'<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
   user:'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  eye:'<path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/><path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"/>',
+  'eye-off':'<path d="M10.585 10.587a2 2 0 0 0 2.829 2.828"/><path d="M16.681 16.673a8.717 8.717 0 0 1 -4.681 1.327c-3.6 0 -6.6 -2 -9 -6c1.272 -2.12 2.712 -3.678 4.32 -4.674m2.86 -1.146a9.055 9.055 0 0 1 1.82 -.18c3.6 0 6.6 2 9 6c-.666 1.11 -1.379 2.067 -2.138 2.87"/><path d="M3 3l18 18"/>',
 };
 const svgIcon = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name]}</svg>`;
 
@@ -183,7 +185,7 @@ function syncSourceNavigation(){
 }
 function refreshSourceViews(){
   state.browseAbort?.abort();++state.browseRequest;++state.shelfRequest;state.searchCounts=null;state.searchCategories={};
-  state.resultItems=[];state.resultShown=0;state.shelvesLoaded=false;state.discover.page=1;
+  state.resultItems=[];state.resultAll=[];state.resultShown=0;state.shelvesLoaded=false;state.discover.page=1;
   $('results').replaceChildren();$('results-more').hidden=true;$('pager').hidden=true;$('source-shelves').replaceChildren();
   for(const p of state.sources)if(p.enabled===false){state.healthChecks?.[p.id]?.abort();if(state.healthChecks)delete state.healthChecks[p.id];delete state.health[p.id];}
   const detailSource=state.detailItem?.source||state.detail?.source;
@@ -599,21 +601,46 @@ function renderPager(count){
 }
 function beginResults(){
   state.browseAbort?.abort();state.browseAbort=new AbortController();
-  clearStatus($('browse-status'));state.resultItems=[];state.resultShown=0;
-  $('results').replaceChildren(...skeletons(14));$('pager').hidden=true;$('results-more').hidden=true;
+  clearStatus($('browse-status'));state.resultItems=[];state.resultAll=[];state.resultShown=0;unwatchBrowsed();
+  $('results').replaceChildren(...skeletons(14));$('pager').hidden=true;$('results-more').hidden=true;$('browsed-toggle').hidden=true;
   return ++state.browseRequest;
 }
 // Large aggregate result sets render in chunks as the user scrolls.
 const RESULT_CHUNK=35;
 function expectedSource(){return state.search?(state.search.source||null):discoverPlugin()?.id;}
+// Results wait for the browsed snapshot (bounded by lookupBrowsed's timeout) so hidden cards never flash in.
 function showResults(items,emptyTitle,emptyHint){
-  state.resultItems=items;state.resultShown=0;$('results').replaceChildren();
-  if(!items.length){$('results').append(emptyState(emptyTitle,emptyHint,undefined,'search'));$('results-more').hidden=true;$('pager').classList.remove('deferred');return;}
+  state.resultAll=items;state.resultEmpty=[emptyTitle,emptyHint];
+  if(!items.length){renderResultList();return;}
+  const request=state.browseRequest;
+  return lookupBrowsed(items).then(()=>{if(request===state.browseRequest)renderResultList();});
+}
+function renderResultList(){
+  const all=state.resultAll||[],hidden=state.hideBrowsed?all.filter(isBrowsed).length:0,[emptyTitle,emptyHint]=state.resultEmpty||[];
+  unwatchBrowsed();
+  state.resultItems=hidden?all.filter(item=>!isBrowsed(item)):all;state.resultShown=0;$('results').replaceChildren();
+  syncBrowsedToggle(all);
+  if(!state.resultItems.length){
+    const empty=all.length
+      ?emptyState(`本页 ${all.length} 部均已浏览`,'已隐藏浏览过的漫画，可翻到下一页继续。',button('显示已浏览',()=>setHideBrowsed(false),'link-btn'),'eye-off')
+      :emptyState(emptyTitle,emptyHint,undefined,'search');
+    $('results').append(empty);$('results-more').hidden=true;$('pager').classList.remove('deferred');return;
+  }
   showMoreResults();
 }
+// Header chip: shows how many cards on this page were browsed and toggles hiding them.
+function syncBrowsedToggle(all){
+  const toggle=$('browsed-toggle'),count=all.filter(isBrowsed).length,on=state.hideBrowsed;
+  toggle.hidden=!all.length;toggle.classList.toggle('active',on);toggle.setAttribute('aria-pressed',String(on));
+  toggle.innerHTML=svgIcon(on?'eye-off':'eye');
+  toggle.append(node('span',on?`已隐藏 ${count} 部已浏览`:count?`已浏览 ${count} 部`:'隐藏已浏览'));
+  toggle.title=on?'显示本页浏览过的漫画':'隐藏浏览过的漫画；在结果中停留过的卡片记为已浏览';
+}
+function setHideBrowsed(on){state.hideBrowsed=on;saveLocal('comic:hide-browsed',on);renderResultList();}
 function showMoreResults(){
   const exp=expectedSource(),next=state.resultItems.slice(state.resultShown,state.resultShown+RESULT_CHUNK);
-  $('results').append(...next.map(item=>card(item,{showSource:!!item.source&&item.source!==exp,marks:true})));
+  const cards=next.map(item=>{const el=card(item,{showSource:!!item.source&&item.source!==exp,marks:true});el.browsedItem=item;return el;});
+  $('results').append(...cards);watchBrowsed(cards);
   state.resultShown+=next.length;
   const left=state.resultItems.length-state.resultShown;
   $('results-more').hidden=left<=0;$('results-more-btn').textContent=`显示更多（还有 ${left} 部）`;
@@ -732,6 +759,7 @@ function syncComicMarks(box,item){
   const marks=[];
   if(inLibrary(item))marks.push(['bookmark','已加入本地书库','library']);
   if(isFavorited(item))marks.push(['star',`已在${FAVORITE_LABELS[item.source]}中（按本地记录的收藏列表）`,'favorite']);
+  if(isBrowsed(item))marks.push(['eye','已浏览：之前在结果列表中出现过','browsed']);
   box.replaceChildren(...marks.map(([icon,title,kind])=>{const mark=node('span',undefined,`cover-mark ${kind}`);mark.innerHTML=svgIcon(icon);mark.title=title;mark.setAttribute('role','img');mark.setAttribute('aria-label',title);return mark;}));
   box.hidden=!marks.length;
 }
@@ -767,7 +795,7 @@ function card(item,{showSource=true,library=false,history=null,marks=false}={}){
   const open=button('',()=>openComic(item),'card-open');open.title=item.title||'';
   const cover=coverBox(item),syncs=[];
   if(showSource&&item.source)cover.append(node('span',sourceName(item.source),'cover-source'));
-  if(marks){const box=node('span',undefined,'cover-marks');syncs.push(()=>syncComicMarks(box,item));cover.append(box);}
+  if(marks){const box=node('span',undefined,'cover-marks');syncs.push(()=>{syncComicMarks(box,item);el.classList.toggle('card-browsed',isBrowsed(item));});cover.append(box);}
   if(history){
     const bar=node('i',undefined,'cover-progress');bar.style.setProperty('--p',history.total?Math.min(1,(history.index+1)/history.total):0);
     cover.append(bar);
@@ -1371,6 +1399,16 @@ $('discover-again').onclick=()=>run(loadDiscover,$('discover-again'));
 $('results-more-btn').onclick=showMoreResults;
 new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)&&!$('results-more').hidden)showMoreResults();},{rootMargin:'800px 0px'}).observe($('results-more'));
 $('recent-clear').onclick=()=>{saveLocal('comic:recent',[]);renderRecent();};
+$('browsed-toggle').onclick=()=>setHideBrowsed(!state.hideBrowsed);
+$('browsed-clear').onclick=()=>run(async()=>{
+  if(!await ask({title:'清除浏览记录',message:'清除所有漫画的「已浏览」标记？阅读记录、书库与收藏不受影响。',ok:'清除',danger:true}))return;
+  await clearBrowsed();toast('浏览记录已清除');syncBrowsedCount();if(state.resultAll?.length)renderResultList();
+},$('browsed-clear'));
+$('settings-tab-browse').addEventListener('click',()=>syncBrowsedCount());
+async function syncBrowsedCount(){
+  const label=$('browsed-count');
+  try{const data=await api('/api/browsed',{cache:'no-store'});label.textContent=`已记录 ${data.count} 部漫画`;}catch{label.textContent='浏览记录数量获取失败';}
+}
 $('recent-page-toggle').onclick=()=>{state.recentPage=!state.recentPage;saveLocal('comic:recent-page',state.recentPage);syncRecentPageToggle();renderRecent();};
 syncRecentPageToggle();
 $('history-clear').onclick=()=>run(async()=>{if(!await ask({title:'清除阅读记录',message:'清空「继续阅读」列表？各章节的阅读进度会保留。',ok:'清除',danger:true}))return;await flushReading();await api('/api/reading/history',{method:'DELETE'});setReading(readingItems().map(h=>({...h,in_history:false})));renderContinue();});
@@ -1423,9 +1461,9 @@ window.addEventListener('keydown',event=>{
   if(event.target.closest?.('input,textarea,select,[contenteditable="true"]'))return;
   event.preventDefault();if(state.tab!=='browse')showTab('browse');$('keyword').focus();$('keyword').select();
 });
-window.addEventListener('pagehide',()=>{saveProgress();flushReading(true);});
+window.addEventListener('pagehide',()=>{saveProgress();flushReading(true);flushBrowsed(true);});
 // Mobile browsers may never fire pagehide; flush on hide and pick up other devices' progress on return.
-document.addEventListener('visibilitychange',()=>{if(document.hidden){saveProgress();flushReading(true);}else{readingQueue.failingSince=0;flushReading();refreshReading();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){saveProgress();flushReading(true);flushBrowsed(true);}else{readingQueue.failingSince=0;flushReading();refreshReading();}});
 window.addEventListener('online',()=>flushReading());
 window.addEventListener('focus',refreshReading);
 // Page-level scrollbar + floating back-to-top button.

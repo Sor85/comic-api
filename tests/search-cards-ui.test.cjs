@@ -4,6 +4,7 @@ const {join} = require('node:path');
 const {test} = require('node:test');
 const vm = require('node:vm');
 const app = readFileSync(join(__dirname, '../src/web/static/app.js'), 'utf8');
+const browsedScript = readFileSync(join(__dirname, '../src/web/static/browsed.js'), 'utf8');
 
 class Element {
   constructor(tag) { this.tagName=tag;this.children=[];this.attributes={};this.className='';this.style={setProperty(){}}; }
@@ -11,6 +12,10 @@ class Element {
   get textContent() { return (this.text||'')+this.children.map(child=>child.textContent).join(''); }
   set innerHTML(value) { assert.equal(value,'<svg></svg>'); }
   setAttribute(name,value) { this.attributes[name]=String(value); }
+  get classList() {
+    const names=()=>this.className.split(' ').filter(Boolean);
+    return {contains:name=>names().includes(name),toggle:(name,on)=>{const set=new Set(names());if(on)set.add(name);else set.delete(name);this.className=[...set].join(' ');}};
+  }
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.text='';this.children=children; }
   querySelectorAll(selector) {
@@ -26,6 +31,7 @@ function harness(){
     startSearch:(...args)=>searches.push(args),toast:message=>{throw new Error(message);},
   });
   vm.runInContext(readFileSync(join(__dirname, '../src/web/static/comic-authors.js'), 'utf8'),context);
+  vm.runInContext(browsedScript,context);
   vm.runInContext(app.slice(app.indexOf('function node('),app.indexOf('// The toast')),context);
   vm.runInContext(app.slice(app.indexOf('function bookCategories('),app.indexOf('async function loadLibrary(')),context);
   vm.runInContext(app.slice(app.indexOf('function card('),app.indexOf('function libraryActions(')),context);
@@ -83,6 +89,37 @@ test('结果卡片标识书库与云收藏，收藏状态变更后刷新',async(
   assert.equal(calls.length,1);assert.match(calls[0],/^\/api\/bika\/favorite-ids\?ids=b2$/);
   assert.deepEqual(marks(favorite),['favorite']);assert.match(favorite.querySelectorAll('.favorite')[0].title,/哔咔收藏/);
   h.context.setFavoriteMark('bika','b2',false);assert.deepEqual(marks(favorite),[]);
+});
+
+test('结果卡片按加载时的浏览快照变暗并带已浏览标记，本次停留的卡片不立即变化',async()=>{
+  const h=harness(),posts=[];
+  Object.assign(h.context,{inLibrary:()=>false,setTimeout:()=>0,clearTimeout(){},
+    api:async(path,options={})=>{posts.push([path,JSON.parse(options.body||'null')]);return path==='/api/browsed/lookup'?{items:[{source:'jm',id:'1'}]}:{success:true};}});
+  h.context.state.favoriteIds={};
+  vm.runInContext(app.slice(app.indexOf('// Result cards mark'),app.indexOf('function card(')),h.context);
+  const other={...book,id:'2'};
+  await h.context.lookupBrowsed([book,other,{title:'无来源'}]);
+  assert.deepEqual(posts[0],['/api/browsed/lookup',{items:[{source:'jm',id:'1'},{source:'jm',id:'2'}]}]);
+  const seen=h.context.card(book,{marks:true}),fresh=h.context.card(other,{marks:true});
+  assert.ok(seen.classList.contains('card-browsed'));assert.ok(!fresh.classList.contains('card-browsed'));
+  assert.deepEqual(seen.querySelectorAll('.cover-mark').map(mark=>mark.className),['cover-mark browsed']);
+  assert.match(seen.querySelectorAll('.cover-mark')[0].title,/已浏览/);
+  // A card browsed now is queued for the server but keeps its look until the next list loads.
+  h.context.markBrowsed(other);h.context.markBrowsed(other);h.context.markBrowsed(book);
+  fresh.syncState();assert.ok(!fresh.classList.contains('card-browsed'));
+  await h.context.flushBrowsed();
+  assert.deepEqual(posts.at(-1),['/api/browsed',{items:[{source:'jm',id:'2'}]}]);
+  await h.context.lookupBrowsed([]);
+  assert.ok(h.context.card(other,{marks:true}).classList.contains('card-browsed'));
+});
+
+test('浏览记录上报失败时保留待发送项并在下次重试',async()=>{
+  const h=harness();let fail=true;const posts=[];
+  Object.assign(h.context,{setTimeout:()=>0,clearTimeout(){},api:async(path,options)=>{if(fail)throw new Error('offline');posts.push(JSON.parse(options.body));return {};}});
+  h.context.markBrowsed(book);await h.context.flushBrowsed();
+  assert.equal(posts.length,0);fail=false;await h.context.flushBrowsed();
+  assert.deepEqual(posts,[{items:[{source:'jm',id:'1'}]}]);
+  await h.context.flushBrowsed();assert.equal(posts.length,1);
 });
 
 test('阅读记录晚于卡片加载时，刷新后补上读至标签',()=>{

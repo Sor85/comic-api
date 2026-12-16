@@ -87,3 +87,29 @@ def test_reading_responses_are_not_cached(client):
     client.put("/api/reading/demo/1", json=position())
     assert client.get("/api/reading").headers["cache-control"] == "no-store"
     assert client.get("/api/reading/demo/1").headers["cache-control"] == "no-store"
+
+
+def test_browsed_marks_are_global_idempotent_and_clearable(client, store):
+    items = [{"source": "demo", "id": "1"}, {"source": "demo", "id": "2"}]
+    assert client.post("/api/browsed", json={"items": items}).status_code == 200
+    first = store.browsed_ids([("demo", "1")])
+    assert client.post("/api/browsed", json={"items": items[:1]}).status_code == 200
+    assert first == {("demo", "1")}
+
+    lookup = [{"source": "demo", "id": "1"}, {"source": "demo", "id": "3"}, {"source": "other", "id": "2"}]
+    assert client.post("/api/browsed/lookup", json={"items": lookup}).json() == {"items": [{"source": "demo", "id": "1"}]}
+    assert client.get("/api/browsed").json() == {"count": 2}
+    assert client.delete("/api/browsed").json() == {"success": True, "cleared": 2}
+    assert client.post("/api/browsed/lookup", json={"items": lookup}).json() == {"items": []}
+
+
+def test_browsed_lookup_handles_large_pages(store):
+    store.mark_browsed([("demo", str(i)) for i in range(0, 1000, 2)])
+    found = store.browsed_ids([("demo", str(i)) for i in range(1000)])
+    assert len(found) == 500 and ("demo", "998") in found
+
+
+def test_browsed_input_is_bounded(client):
+    assert client.post("/api/browsed", json={"items": [{"source": "", "id": "1"}]}).status_code == 422
+    too_many = [{"source": "demo", "id": str(i)} for i in range(1001)]
+    assert client.post("/api/browsed", json={"items": too_many}).status_code == 422

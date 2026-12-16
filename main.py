@@ -112,6 +112,15 @@ class ReadingImport(BaseModel):
     chapters: list[ReadingImportChapter] = Field(default_factory=list, max_length=20000)
 
 
+class BrowsedItem(BaseModel):
+    source: str = Field(min_length=1, max_length=64)
+    id: str = Field(min_length=1, max_length=200)
+
+
+class BrowsedInput(BaseModel):
+    items: list[BrowsedItem] = Field(max_length=1000)
+
+
 class LibraryItem(BaseModel):
     source: str = Field(min_length=1, max_length=64)
     id: str = Field(min_length=1, max_length=200)
@@ -494,6 +503,26 @@ def create_app(store=None, sources=None):
             raise ComicApiError("请求参数无效", 422, "invalid_request")
         updated_at = await asyncio.to_thread(store.save_reading, source, comic_id, data.model_dump())
         return {"success": True, "updated_at": updated_at}
+
+    @app.post("/api/browsed")
+    async def mark_browsed(data: BrowsedInput):
+        await asyncio.to_thread(store.mark_browsed, {(item.source, item.id) for item in data.items})
+        return {"success": True}
+
+    # POST because a results page can carry hundreds of IDs, too long for a query string.
+    @app.post("/api/browsed/lookup")
+    async def lookup_browsed(data: BrowsedInput):
+        found = await asyncio.to_thread(store.browsed_ids, {(item.source, item.id) for item in data.items})
+        return JSONResponse({"items": [{"source": source, "id": comic_id} for source, comic_id in sorted(found)]},
+                            headers=no_store)
+
+    @app.get("/api/browsed")
+    async def browsed_summary():
+        return JSONResponse({"count": await asyncio.to_thread(store.browsed_count)}, headers=no_store)
+
+    @app.delete("/api/browsed")
+    async def clear_browsed():
+        return {"success": True, "cleared": await asyncio.to_thread(store.clear_browsed)}
 
     @app.get("/api/library")
     async def library(category: str | None = None):

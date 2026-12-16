@@ -132,6 +132,10 @@ class Store:
                     page INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL,
                     PRIMARY KEY(source, comic_id, chapter_id)
                 );
+                CREATE TABLE IF NOT EXISTS browsed_comics (
+                    source TEXT NOT NULL, comic_id TEXT NOT NULL, browsed_at INTEGER NOT NULL,
+                    PRIMARY KEY(source, comic_id)
+                ) WITHOUT ROWID;
                 CREATE TABLE IF NOT EXISTS jm_local_status (
                     root TEXT NOT NULL, album_id TEXT NOT NULL,
                     status TEXT NOT NULL CHECK(status IN ('downloaded','missing','error')),
@@ -532,3 +536,32 @@ class Store:
         """Empty the continue-reading list while keeping every chapter's saved page."""
         with self.connect() as db:
             return db.execute("UPDATE reading_comics SET in_history=0 WHERE in_history=1").rowcount
+
+    # Browsed marks: a comic card that stayed on screen in search or browse results. Global per
+    # (source, comic_id) so a comic browsed under one keyword shows as browsed under every other list.
+    def mark_browsed(self, items):
+        now = int(time.time() * 1000)
+        with self.connect() as db:
+            db.executemany("""INSERT INTO browsed_comics VALUES (?,?,?)
+                ON CONFLICT(source,comic_id) DO NOTHING""", ((source, comic_id, now) for source, comic_id in items))
+
+    def browsed_ids(self, items):
+        """Return the subset of (source, comic_id) pairs that have been browsed."""
+        found = set()
+        items = list(items)
+        with self.connect() as db:
+            for start in range(0, len(items), 400):
+                chunk = items[start:start + 400]
+                where = " OR ".join(["(source=? AND comic_id=?)"] * len(chunk))
+                found.update((row["source"], row["comic_id"]) for row in db.execute(
+                    f"SELECT source, comic_id FROM browsed_comics WHERE {where}",
+                    [value for pair in chunk for value in pair]))
+        return found
+
+    def browsed_count(self):
+        with self.connect() as db:
+            return db.execute("SELECT COUNT(*) FROM browsed_comics").fetchone()[0]
+
+    def clear_browsed(self):
+        with self.connect() as db:
+            return db.execute("DELETE FROM browsed_comics").rowcount
